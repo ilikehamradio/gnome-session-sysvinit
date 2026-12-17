@@ -5,7 +5,7 @@ This fork makes the session leader work with **GDM on Artix Linux** (elogind, no
 **What differs from upstream** (branch `artix-gdm`, the default):
 
 - **XDG autostart**: runs the autostart entries that systemd's generator would otherwise launch, so `xdg-user-dirs`, the file indexer and user entries start.
-- **In-session D-Bus**: makes sure the session bus lives in the login session's cgroup. On elogind, polkit otherwise refuses mounts, network changes and realtime priority to anything started through a bus owned by turnstile or userspawn.
+- **In-session D-Bus**: makes sure the session bus lives in the login session's cgroup, at the standard `$XDG_RUNTIME_DIR/bus` path when that is free. On elogind, polkit otherwise refuses mounts, network changes and realtime priority to anything started through a bus owned by turnstile or userspawn.
 - **PipeWire**: starts audio through the user's dinit instance when one exists, or directly inside the session when it does not.
 - **Xwayland display**: uses the session's own display, not the greeter's.
 

@@ -10,7 +10,8 @@ PIDDIR="${GNOME_SESSION_RUNDIR:-$XDG_RUNTIME_DIR}"
 # GSD daemons are stopped first (they depend on gnome-shell)
 _pids=""
 for pidfile in "$PIDDIR"/gsd-*.pid "$PIDDIR"/audio-*.pid "$PIDDIR"/gnome-shell.pid \
-               "$PIDDIR"/gnome-session-service.pid "$PIDDIR"/gnome-session-monitor.pid; do
+               "$PIDDIR"/gnome-session-service.pid "$PIDDIR"/gnome-session-monitor.pid \
+               "$PIDDIR"/session-bus.pid; do
     [ -f "$pidfile" ] || continue
     pid=$(cat "$pidfile" 2>/dev/null)
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then

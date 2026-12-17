@@ -64,32 +64,6 @@ if [ -n "$REGION" ] && [ "$LANG" != "$REGION" ]; then
     export LC_MEASUREMENT=$REGION
 fi
 
-
-# --- In-session D-Bus guarantee ------------------------------------------------
-# On elogind, polkit only treats a process as "active and local" if it sits in
-# the login session's cgroup. A session bus owned by a user-service manager
-# (turnstile, userspawn) lives outside it, so everything it activates (gvfs,
-# portals, Files) is denied mounts, network changes, realtime priority, etc.
-# If the bus we were handed is missing or outside our session, run our own.
-gs_cgroup() { sed -n 's|^0::||p' "/proc/$1/cgroup" 2>/dev/null; }
-gs_bus_in_session() {
-    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] || return 1
-    _p=$(dbus-send --session --dest=org.freedesktop.DBus --print-reply=literal \
-        /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID \
-        string:org.freedesktop.DBus 2>/dev/null)
-    _p=${_p##* }
-    [ -n "$_p" ] && [ "$(gs_cgroup "$_p")" = "$(gs_cgroup self)" ]
-}
-if [ -z "$GNOME_SESSION_BUS_CHECKED" ]; then
-    export GNOME_SESSION_BUS_CHECKED=1
-    if ! gs_bus_in_session; then
-        [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && export GNOME_SESSION_SERVICES_BUS="$DBUS_SESSION_BUS_ADDRESS"
-        unset DBUS_SESSION_BUS_ADDRESS
-        exec dbus-run-session -- "$0" "$@"
-    fi
-fi
-unset GNOME_SESSION_BUS_CHECKED
-# ------------------------------------------------------------------------------
 # Use session-specific rundir created by the leader, so that stop scripts
 # from concurrent sessions do not interfere with each other.
 PIDDIR="${GNOME_SESSION_RUNDIR:-$XDG_RUNTIME_DIR}"
@@ -110,10 +84,54 @@ write_pid() {
 }
 
 
+# --- Session D-Bus ----------------------------------------------------------------
+# On elogind, polkit only treats a process as "active and local" if it sits in
+# the login session's cgroup. A session bus owned by a user service manager
+# (turnstile, userspawn) lives outside it, so everything it activates (gvfs,
+# portals, Files) is denied mounts, network changes, realtime priority, etc.
+# The session therefore always uses a bus that runs inside it:
+#   1. one already serving $XDG_RUNTIME_DIR/bus from inside this session;
+#   2. otherwise, if nothing serves that path, one we start there, so user
+#      services and other logins of this user find the same bus;
+#   3. otherwise (the path is served from outside the session) the bus we were
+#      given if it is inside the session, or a private one.
+gs_cgroup() { sed -n 's|^0::||p' "/proc/$1/cgroup" 2>/dev/null; }
+gs_bus_pid() {
+    [ -n "$1" ] || return 1
+    _p=$(dbus-send --bus="$1" --dest=org.freedesktop.DBus --print-reply=literal \
+        /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.freedesktop.DBus 2>/dev/null) || return 1
+    echo "${_p##* }"
+}
+gs_in_session() { [ -n "$1" ] && [ "$(gs_cgroup "$1")" = "$(gs_cgroup self)" ]; }
+
+_wk="unix:path=$XDG_RUNTIME_DIR/bus"
+_wk_pid=$(gs_bus_pid "$_wk")
+if gs_in_session "$_wk_pid"; then
+    export DBUS_SESSION_BUS_ADDRESS="$_wk"
+elif [ -z "$_wk_pid" ]; then
+    rm -f "$XDG_RUNTIME_DIR/bus"
+    dbus-daemon --session --nofork --address="$_wk" >/dev/null 2>&1 &
+    write_pid session-bus $!
+    _tries=50
+    while [ "$_tries" -gt 0 ] && ! gs_bus_pid "$_wk" >/dev/null; do
+        sleep 0.1; _tries=$((_tries - 1))
+    done
+    export DBUS_SESSION_BUS_ADDRESS="$_wk"
+elif ! gs_in_session "$(gs_bus_pid "$DBUS_SESSION_BUS_ADDRESS")"; then
+    if [ -z "$GNOME_SESSION_BUS_CHECKED" ]; then
+        export GNOME_SESSION_BUS_CHECKED=1
+        unset DBUS_SESSION_BUS_ADDRESS
+        exec dbus-run-session -- "$0" "$@"
+    fi
+fi
+unset GNOME_SESSION_BUS_CHECKED _wk _wk_pid _tries _p
+# ------------------------------------------------------------------------------
+
 # --- Audio ----------------------------------------------------------------------
 # Prefer the user's service manager (dinit --user under turnstile or userspawn);
 # with none available, run PipeWire inside the session ourselves.
-gs_user_dinit() { DBUS_SESSION_BUS_ADDRESS="${GNOME_SESSION_SERVICES_BUS:-$DBUS_SESSION_BUS_ADDRESS}" dinitctl --user "$@" >/dev/null 2>&1; }
+gs_user_dinit() { timeout 15 dinitctl --user "$@" >/dev/null 2>&1; }
 if command -v pipewire >/dev/null 2>&1 && [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then
     _mgr=0
     if command -v dinitctl >/dev/null 2>&1 && pgrep -x 'userspawn|turnstiled' >/dev/null 2>&1; then
