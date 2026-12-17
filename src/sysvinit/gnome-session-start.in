@@ -157,6 +157,46 @@ unset _gsd daemon
 # Signal session initialization complete
 @LIBEXECDIR@/gnome-session-ctl --signal-init
 
+# --- XDG autostart (systemd-xdg-autostart-generator replacement) -------------
+# gnome-session 49+ no longer launches autostart entries itself.
+gs_desktop_key() { sed -n '/^\[Desktop Entry\]/,/^\[/{s/^'"$2"'=//p}' "$1" | head -n1; }
+gs_autostart_ok() {
+    local f="$1" v
+    [ "$(gs_desktop_key "$f" Hidden)" = "true" ] && return 1
+    [ "$(gs_desktop_key "$f" X-GNOME-Autostart-enabled)" = "false" ] && return 1
+    v=$(gs_desktop_key "$f" OnlyShowIn)
+    [ -n "$v" ] && case ";$v;" in *";GNOME;"*) ;; *) return 1 ;; esac
+    v=$(gs_desktop_key "$f" NotShowIn)
+    case ";$v;" in *";GNOME;"*) return 1 ;; esac
+    v=$(gs_desktop_key "$f" TryExec)
+    [ -n "$v" ] && ! command -v "$v" >/dev/null 2>&1 && return 1
+    v=$(gs_desktop_key "$f" AutostartCondition)
+    case "$v" in
+        "GSettings "*) set -- $v; [ "$(gsettings get "$2" "$3" 2>/dev/null)" = "true" ] || return 1 ;;
+        "if-exists "*) [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/${v#if-exists }" ] || return 1 ;;
+        "unless-exists "*) [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/${v#unless-exists }" ] && return 1 ;;
+    esac
+    return 0
+}
+if [ "$SESSION_NAME" = "gnome" ]; then
+    _seen=" "
+    _dirs="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
+    _IFS=$IFS; IFS=:
+    for _d in ${XDG_CONFIG_DIRS:-/etc/xdg}; do _dirs="$_dirs:$_d/autostart"; done
+    for _d in $_dirs; do
+        for _f in "$_d"/*.desktop; do
+            [ -f "$_f" ] || continue
+            _n="${_f##*/}"
+            case "$_seen" in *" $_n "*) continue ;; esac
+            _seen="$_seen$_n "
+            gs_autostart_ok "$_f" && (cd "$HOME" && gio launch "$_f" >/dev/null 2>&1 &)
+        done
+    done
+    IFS=$_IFS
+    unset _seen _dirs _d _f _n _IFS
+fi
+# ------------------------------------------------------------------------------
+
 # Wait for gnome-shell or gnome-session-service to exit.
 wait -n $SHELL_PID $SERVICE_PID 2>/dev/null
 exit $?
