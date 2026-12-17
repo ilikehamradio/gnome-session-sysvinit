@@ -1,3 +1,22 @@
+# About this fork
+
+This fork makes the session leader work with **GDM on Artix Linux** (elogind, no systemd), alongside the stock GNOME packages from Artix's `[world]` repository.
+
+**What differs from upstream** (branch `artix-gdm`, the default):
+
+- **XDG autostart**: runs the autostart entries that systemd's generator would otherwise launch, so `xdg-user-dirs`, the file indexer and user entries start.
+- **In-session D-Bus**: makes sure the session bus lives in the login session's cgroup. On elogind, polkit otherwise refuses mounts, network changes and realtime priority to anything started through a bus owned by turnstile or userspawn.
+- **PipeWire**: starts audio through the user's dinit instance when one exists, or directly inside the session when it does not.
+- **Xwayland display**: uses the session's own display, not the greeter's.
+
+`main` is an untouched mirror of upstream. An hourly workflow updates it and merges new upstream commits into `artix-gdm`; a conflict opens an issue.
+
+**Packages and testing**: built and tested by [ilikehamradio/gnome-artix-packages](https://github.com/ilikehamradio/gnome-artix-packages), which boots an Artix VM and runs a login, audio, USB, suspend and crash-recovery battery against every change.
+
+**Building by hand on Artix**: `meson setup build --prefix=/usr --buildtype=release --libexecdir=/usr/lib && meson install -C build`
+
+---
+
 # About
 
 This is a port of [gnome-session-openrc](https://github.com/swagtoy/gnome-session-openrc/) that lets sysvinit systems (without systemd) boot into the GNOME desktop version 50+.

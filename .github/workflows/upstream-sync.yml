@@ -1,0 +1,68 @@
+name: Upstream sync
+
+# Keeps `main` an exact mirror of fulalas/gnome-session-sysvinit and merges new
+# upstream commits into `artix-gdm`. A merge conflict opens an issue instead.
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: artix-gdm
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/fulalas/gnome-session-sysvinit.git
+          git fetch upstream main
+          git fetch origin main
+
+      - name: Mirror upstream into main
+        run: |
+          if [ "$(git rev-parse upstream/main)" != "$(git rev-parse origin/main)" ]; then
+            git push origin upstream/main:refs/heads/main
+          fi
+
+      - name: Merge upstream into artix-gdm
+        id: merge
+        run: |
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git merge --no-edit upstream/main; then
+            bash -n src/sysvinit/gnome-session-start.in
+            bash -n src/sysvinit/gnome-session-stop
+            git push origin HEAD:artix-gdm
+          else
+            git merge --abort
+            echo "conflict=1" >> "$GITHUB_OUTPUT"
+            echo "range=$(git rev-parse --short HEAD)..$(git rev-parse --short upstream/main)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report conflict
+        if: steps.merge.outputs.conflict == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Upstream merge conflict"
+          if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')" ]; then
+            gh issue create --title "$title" \
+              --body "Merging \`upstream/main\` into \`artix-gdm\` failed (${{ steps.merge.outputs.range }}). Resolve by merging upstream manually and re-running the package tests."
+          fi
