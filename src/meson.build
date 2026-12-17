@@ -1,6 +1,6 @@
 executable(
   'gnome-session-init-worker',
-  files('leader-sysvinit.c'),
+  files('leader-sysvinit.c', 'leader-recover.c'),
   include_directories: top_inc,
   dependencies: session_bin_deps,
   install: true,

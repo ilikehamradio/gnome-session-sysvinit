@@ -255,6 +255,33 @@ for _gsd in @LIBEXECDIR@/gsd-*; do
 done
 unset _gsd daemon
 
+# --- Remote desktop -------------------------------------------------------------
+# The parts of gnome-remote-desktop that its systemd user units would start:
+#  - in a session reached through GDM's remote login, greeter or desktop, the
+#    daemon that takes the connection over from the system service;
+#  - in a headless session whose user set up headless access, the headless daemon;
+#  - in a local desktop whose user turned on desktop sharing, the sharing daemon.
+# The first two need gnome-remote-desktop built with logind support.
+GS_GRD=@LIBEXECDIR@/gnome-remote-desktop-daemon
+gs_grd_on() { [ "$(gsettings get "org.gnome.desktop.remote-desktop.$1" enable 2>/dev/null)" = true ]; }
+if [ -x "$GS_GRD" ]; then
+    if [ "$(loginctl show-session "$XDG_SESSION_ID" -p Remote --value 2>/dev/null)" = yes ]; then
+        if "$GS_GRD" --help 2>/dev/null | grep -q -e --handover; then
+            "$GS_GRD" --handover &
+            write_pid grd-handover $!
+        fi
+        if [ "$SESSION_NAME" = gnome ] && { gs_grd_on rdp.headless || gs_grd_on vnc.headless; }; then
+            "$GS_GRD" --headless &
+            write_pid grd-headless $!
+        fi
+    elif [ "$SESSION_NAME" = gnome ] && { gs_grd_on rdp || gs_grd_on vnc; }; then
+        "$GS_GRD" &
+        write_pid grd-user $!
+    fi
+fi
+unset GS_GRD
+# ------------------------------------------------------------------------------
+
 # Signal session initialization complete
 @LIBEXECDIR@/gnome-session-ctl --signal-init
 

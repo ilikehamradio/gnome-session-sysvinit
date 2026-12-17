@@ -31,6 +31,8 @@
 #include <glib-unix.h>
 #include <gio/gio.h>
 
+#include "leader-recover.h"
+
 typedef struct {
         GDBusConnection *session_bus;
         GMainLoop *loop;
@@ -232,5 +234,8 @@ main (int argc, char **argv)
         g_unix_signal_add (SIGINT, leader_term_or_int_signal_cb, &ctx);
 
         g_main_loop_run (ctx.loop);
+
+        /* Nobody else brings the login screen back if our GDM has died. */
+        leader_recover_return_to_greeter ();
         return 0;
 }
