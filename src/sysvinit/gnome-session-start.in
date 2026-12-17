@@ -91,7 +91,8 @@ write_pid() {
 # portals, Files) is denied mounts, network changes, realtime priority, etc.
 # The session therefore always uses a bus that runs inside it:
 #   1. one already serving $XDG_RUNTIME_DIR/bus from inside this session;
-#   2. otherwise, if nothing serves that path, one we start there, so user
+#   2. otherwise, if nothing serves that path, one we start there (and keep
+#      only while it holds the path), so user
 #      services and other logins of this user find the same bus;
 #   3. otherwise (the path is served from outside the session) the bus we were
 #      given if it is inside the session, or a private one.
@@ -108,6 +109,8 @@ gs_in_session() { [ -n "$1" ] && [ "$(gs_cgroup "$1")" = "$(gs_cgroup self)" ]; 
 _wk="unix:path=$XDG_RUNTIME_DIR/bus"
 _wk_pid=$(gs_bus_pid "$_wk")
 if gs_in_session "$_wk_pid"; then
+    # Already in this session (a login shell hook started it): it ends with us
+    write_pid session-bus "$_wk_pid"
     export DBUS_SESSION_BUS_ADDRESS="$_wk"
 elif [ -z "$_wk_pid" ]; then
     rm -f "$XDG_RUNTIME_DIR/bus"
@@ -154,6 +157,20 @@ if command -v pipewire >/dev/null 2>&1 && [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]
     unset _mgr _tries _s
 fi
 # ------------------------------------------------------------------------------
+# Bringing up audio can make the user's service manager start its own bus on
+# the standard path (userspawn's pipewire service depends on its dbus one),
+# taking the path over from outside the session. Step aside to a private bus.
+if [ -z "$GNOME_SESSION_BUS_MOVED" ] && ! gs_in_session "$(gs_bus_pid "$DBUS_SESSION_BUS_ADDRESS")"; then
+    if [ -f "$PIDDIR/session-bus.pid" ]; then
+        kill "$(cat "$PIDDIR/session-bus.pid")" 2>/dev/null
+        rm -f "$PIDDIR/session-bus.pid"
+    fi
+    export GNOME_SESSION_BUS_MOVED=1
+    unset DBUS_SESSION_BUS_ADDRESS
+    exec dbus-run-session -- "$0" "$@"
+fi
+unset GNOME_SESSION_BUS_MOVED
+
 # Start session D-Bus service
 @LIBEXECDIR@/gnome-session-service --session="$SESSION_NAME" &
 SERVICE_PID=$!
