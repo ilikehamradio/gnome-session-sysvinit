@@ -111,11 +111,13 @@ _wk_pid=$(gs_bus_pid "$_wk")
 if gs_in_session "$_wk_pid"; then
     # Already in this session (a login shell hook started it): it ends with us
     write_pid session-bus "$_wk_pid"
+    GS_BUS_PID=$_wk_pid
     export DBUS_SESSION_BUS_ADDRESS="$_wk"
 elif [ -z "$_wk_pid" ]; then
     rm -f "$XDG_RUNTIME_DIR/bus"
     dbus-daemon --session --nofork --address="$_wk" >/dev/null 2>&1 &
-    write_pid session-bus $!
+    GS_BUS_PID=$!
+    write_pid session-bus "$GS_BUS_PID"
     _tries=50
     while [ "$_tries" -gt 0 ] && ! gs_bus_pid "$_wk" >/dev/null; do
         sleep 0.1; _tries=$((_tries - 1))
@@ -129,6 +131,11 @@ elif ! gs_in_session "$(gs_bus_pid "$DBUS_SESSION_BUS_ADDRESS")"; then
     fi
 fi
 unset GNOME_SESSION_BUS_CHECKED _wk _wk_pid _tries _p
+# A bus we serve or took over ends with this script. gnome-session-stop kills it
+# too, but that runs while the display manager is already tearing the session
+# down and does not always get that far.
+GS_BUS_PID=${GS_BUS_PID:-}
+trap '[ -n "$GS_BUS_PID" ] && kill "$GS_BUS_PID" 2>/dev/null' EXIT
 # ------------------------------------------------------------------------------
 
 # --- Audio ----------------------------------------------------------------------
@@ -163,6 +170,7 @@ fi
 if [ -z "$GNOME_SESSION_BUS_MOVED" ] && ! gs_in_session "$(gs_bus_pid "$DBUS_SESSION_BUS_ADDRESS")"; then
     if [ -f "$PIDDIR/session-bus.pid" ]; then
         kill "$(cat "$PIDDIR/session-bus.pid")" 2>/dev/null
+        GS_BUS_PID=
         rm -f "$PIDDIR/session-bus.pid"
     fi
     export GNOME_SESSION_BUS_MOVED=1
