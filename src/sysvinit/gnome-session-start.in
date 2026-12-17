@@ -178,9 +178,14 @@ unset _wayland_retries
 _display_retries=50
 while [ -z "$DISPLAY" ] && [ "$_display_retries" -gt 0 ]; do
     sleep 0.1
-    for _f in /tmp/.X11-unix/X[0-9]; do
-        [ -S "$_f" ] && export DISPLAY=":${_f##*/X}" && break
+    # Pick the Xwayland that belongs to *this* session; the greeter and other
+    # users have their own sockets in /tmp/.X11-unix.
+    for _p in $(pgrep -u "$(id -u)" -x Xwayland); do
+        [ "$(gs_cgroup "$_p")" = "$(gs_cgroup self)" ] || continue
+        _f=$(tr '\0' '\n' < "/proc/$_p/cmdline" | sed -n '2p')
+        case "$_f" in :[0-9]*) export DISPLAY="$_f"; break ;; esac
     done
+    unset _p
     unset _f
     _display_retries=$((_display_retries - 1))
 done
