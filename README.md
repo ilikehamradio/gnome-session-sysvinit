@@ -8,10 +8,13 @@ This fork makes the session leader work with **GDM on Artix Linux** (elogind, no
 - **In-session D-Bus**: makes sure the session bus lives in the login session's cgroup, at the standard `$XDG_RUNTIME_DIR/bus` path when that is free. On elogind, polkit otherwise refuses mounts, network changes and realtime priority to anything started through a bus owned by turnstile or userspawn.
 - **PipeWire**: starts audio through the user's dinit instance when one exists, or directly inside the session when it does not.
 - **Xwayland display**: uses the session's own display, not the greeter's.
+- **GDM restarts**: a session that outlived the GDM that started it (a crash, or a restart of the service) tells logind when it ends and brings the login screen back, which GDM would otherwise have done.
+- **Remote desktop**: starts gnome-remote-desktop's daemons, which upstream GNOME leaves to systemd user units: the one that takes over a remote login, and desktop sharing when it is turned on in Settings.
+- **Every Artix init**: nothing above needs dinit; the same package runs under OpenRC, runit and s6.
 
 `main` is an untouched mirror of upstream. An hourly workflow updates it and merges new upstream commits into `artix-gdm`; a conflict opens an issue.
 
-**Packages and testing**: built and tested by [ilikehamradio/gnome-artix-packages](https://github.com/ilikehamradio/gnome-artix-packages), which boots an Artix VM and runs a login, audio, USB, suspend and crash-recovery battery against every change.
+**Packages and testing**: built and tested by [ilikehamradio/gnome-artix-packages](https://github.com/ilikehamradio/gnome-artix-packages), which boots an Artix VM and runs a login, audio, USB, suspend, crash-recovery and remote login battery on dinit, OpenRC, runit and s6 against every change.
 
 **Building by hand on Artix**: `meson setup build --prefix=/usr --buildtype=release --libexecdir=/usr/lib && meson install -C build`
 
