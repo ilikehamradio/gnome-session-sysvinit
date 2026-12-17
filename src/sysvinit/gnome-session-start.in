@@ -109,6 +109,33 @@ write_pid() {
     echo "$2" > "$PIDDIR/$1.pid"
 }
 
+
+# --- Audio ----------------------------------------------------------------------
+# Prefer the user's service manager (dinit --user under turnstile or userspawn);
+# with none available, run PipeWire inside the session ourselves.
+gs_user_dinit() { DBUS_SESSION_BUS_ADDRESS="${GNOME_SESSION_SERVICES_BUS:-$DBUS_SESSION_BUS_ADDRESS}" dinitctl --user "$@" >/dev/null 2>&1; }
+if command -v pipewire >/dev/null 2>&1 && [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then
+    _mgr=0
+    if command -v dinitctl >/dev/null 2>&1 && pgrep -x 'userspawn|turnstiled' >/dev/null 2>&1; then
+        _tries=30
+        while [ "$_tries" -gt 0 ]; do
+            gs_user_dinit list && { _mgr=1; break; }
+            sleep 0.1; _tries=$((_tries - 1))
+        done
+    fi
+    if [ "$_mgr" = 1 ]; then
+        for _s in pipewire wireplumber pipewire-pulse; do gs_user_dinit start "$_s"; done
+    fi
+    if [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then
+        for _s in pipewire wireplumber pipewire-pulse; do
+            command -v "$_s" >/dev/null 2>&1 || continue
+            "$_s" & write_pid "audio-$_s" $!
+            [ "$_s" = pipewire ] && sleep 0.3
+        done
+    fi
+    unset _mgr _tries _s
+fi
+# ------------------------------------------------------------------------------
 # Start session D-Bus service
 @LIBEXECDIR@/gnome-session-service --session="$SESSION_NAME" &
 SERVICE_PID=$!

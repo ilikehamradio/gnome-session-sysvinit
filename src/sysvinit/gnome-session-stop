@@ -9,7 +9,7 @@ PIDDIR="${GNOME_SESSION_RUNDIR:-$XDG_RUNTIME_DIR}"
 # Collect PIDs and send SIGTERM to all at once
 # GSD daemons are stopped first (they depend on gnome-shell)
 _pids=""
-for pidfile in "$PIDDIR"/gsd-*.pid "$PIDDIR"/gnome-shell.pid \
+for pidfile in "$PIDDIR"/gsd-*.pid "$PIDDIR"/audio-*.pid "$PIDDIR"/gnome-shell.pid \
                "$PIDDIR"/gnome-session-service.pid "$PIDDIR"/gnome-session-monitor.pid; do
     [ -f "$pidfile" ] || continue
     pid=$(cat "$pidfile" 2>/dev/null)
