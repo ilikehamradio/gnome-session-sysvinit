@@ -64,6 +64,32 @@ if [ -n "$REGION" ] && [ "$LANG" != "$REGION" ]; then
     export LC_MEASUREMENT=$REGION
 fi
 
+
+# --- In-session D-Bus guarantee ------------------------------------------------
+# On elogind, polkit only treats a process as "active and local" if it sits in
+# the login session's cgroup. A session bus owned by a user-service manager
+# (turnstile, userspawn) lives outside it, so everything it activates (gvfs,
+# portals, Files) is denied mounts, network changes, realtime priority, etc.
+# If the bus we were handed is missing or outside our session, run our own.
+gs_cgroup() { sed -n 's|^0::||p' "/proc/$1/cgroup" 2>/dev/null; }
+gs_bus_in_session() {
+    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] || return 1
+    _p=$(dbus-send --session --dest=org.freedesktop.DBus --print-reply=literal \
+        /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.freedesktop.DBus 2>/dev/null)
+    _p=${_p##* }
+    [ -n "$_p" ] && [ "$(gs_cgroup "$_p")" = "$(gs_cgroup self)" ]
+}
+if [ -z "$GNOME_SESSION_BUS_CHECKED" ]; then
+    export GNOME_SESSION_BUS_CHECKED=1
+    if ! gs_bus_in_session; then
+        [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && export GNOME_SESSION_SERVICES_BUS="$DBUS_SESSION_BUS_ADDRESS"
+        unset DBUS_SESSION_BUS_ADDRESS
+        exec dbus-run-session -- "$0" "$@"
+    fi
+fi
+unset GNOME_SESSION_BUS_CHECKED
+# ------------------------------------------------------------------------------
 # Use session-specific rundir created by the leader, so that stop scripts
 # from concurrent sessions do not interfere with each other.
 PIDDIR="${GNOME_SESSION_RUNDIR:-$XDG_RUNTIME_DIR}"
