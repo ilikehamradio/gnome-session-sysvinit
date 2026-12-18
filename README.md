@@ -2,7 +2,7 @@
 
 This fork makes the session leader work with **GDM on Artix Linux** (elogind, no systemd), alongside the stock GNOME packages from Artix's `[world]` repository.
 
-**What differs from upstream** (branch `artix-gdm`, the default):
+**What differs from upstream** (branch `master`, the default):
 
 - **XDG autostart**: runs the autostart entries that systemd's generator would otherwise launch, so `xdg-user-dirs`, the file indexer and user entries start.
 - **In-session D-Bus**: makes sure the session bus lives in the login session's cgroup, at the standard `$XDG_RUNTIME_DIR/bus` path when that is free. On elogind, polkit otherwise refuses mounts, network changes and realtime priority to anything started through a bus owned by turnstile or userspawn.
@@ -12,7 +12,7 @@ This fork makes the session leader work with **GDM on Artix Linux** (elogind, no
 - **Remote desktop**: starts gnome-remote-desktop's daemons, which upstream GNOME leaves to systemd user units: the one that takes over a remote login, and desktop sharing when it is turned on in Settings.
 - **Every Artix init**: nothing above needs dinit; the same package runs under OpenRC, runit and s6.
 
-`main` is an untouched mirror of upstream. An hourly workflow updates it and merges new upstream commits into `artix-gdm`; a conflict opens an issue.
+`main` is an untouched mirror of upstream. An hourly workflow updates it and merges new upstream commits into `master`; a conflict opens an issue.
 
 **Packages and testing**: built and tested by [ilikehamradio/gnome-artix-packages](https://github.com/ilikehamradio/gnome-artix-packages), which boots an Artix VM and runs a login, audio, USB, suspend, crash-recovery and remote login battery on dinit, OpenRC, runit and s6 against every change.
 

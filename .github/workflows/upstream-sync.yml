@@ -1,7 +1,7 @@
 name: Upstream sync
 
 # Keeps `main` an exact mirror of fulalas/gnome-session-sysvinit and merges new
-# upstream commits into `artix-gdm`. A merge conflict opens an issue instead.
+# upstream commits into `master`. A merge conflict opens an issue instead.
 
 on:
   schedule:
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: artix-gdm
+          ref: master
           fetch-depth: 0
 
       - name: Fetch upstream
@@ -37,7 +37,7 @@ jobs:
             git push origin upstream/main:refs/heads/main
           fi
 
-      - name: Merge upstream into artix-gdm
+      - name: Merge upstream into master
         id: merge
         run: |
           if git merge-base --is-ancestor upstream/main HEAD; then
@@ -49,7 +49,7 @@ jobs:
           if git merge --no-edit upstream/main; then
             bash -n src/sysvinit/gnome-session-start.in
             bash -n src/sysvinit/gnome-session-stop
-            git push origin HEAD:artix-gdm
+            git push origin HEAD:master
           else
             git merge --abort
             echo "conflict=1" >> "$GITHUB_OUTPUT"
@@ -64,5 +64,5 @@ jobs:
           title="Upstream merge conflict"
           if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')" ]; then
             gh issue create --title "$title" \
-              --body "Merging \`upstream/main\` into \`artix-gdm\` failed (${{ steps.merge.outputs.range }}). Resolve by merging upstream manually and re-running the package tests."
+              --body "Merging \`upstream/main\` into \`master\` failed (${{ steps.merge.outputs.range }}). Resolve by merging upstream manually and re-running the package tests."
           fi
