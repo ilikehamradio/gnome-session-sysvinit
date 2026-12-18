@@ -6,6 +6,20 @@
 # not those of a new session that may have already started.
 PIDDIR="${GNOME_SESSION_RUNDIR:-$XDG_RUNTIME_DIR}"
 
+# Xwayland ends with a fatal error, and a core file where those are kept, when
+# the shell goes away under it. End it first, while the shell is still there.
+if [ -f "$PIDDIR/gnome-shell.pid" ]; then
+    _shell=$(cat "$PIDDIR/gnome-shell.pid" 2>/dev/null)
+    if [ -n "$_shell" ] && _x=$(pgrep -P "$_shell" -x Xwayland); then
+        kill $_x 2>/dev/null
+        _n=20
+        while [ "$_n" -gt 0 ] && pgrep -P "$_shell" -x Xwayland >/dev/null 2>&1; do
+            sleep 0.05; _n=$((_n - 1))
+        done
+    fi
+    unset _shell _x _n
+fi
+
 # Collect PIDs and send SIGTERM to all at once
 # GSD daemons are stopped first (they depend on gnome-shell)
 _pids=""

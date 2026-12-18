@@ -135,7 +135,20 @@ unset GNOME_SESSION_BUS_CHECKED _wk _wk_pid _tries _p
 # too, but that runs while the display manager is already tearing the session
 # down and does not always get that far.
 GS_BUS_PID=${GS_BUS_PID:-}
-trap '[ -n "$GS_BUS_PID" ] && kill "$GS_BUS_PID" 2>/dev/null' EXIT
+# Xwayland ends with a fatal error, and a core file where those are kept, when
+# the shell goes away under it. So it is ended first, while the shell is still
+# there to answer it. gnome-session-stop does the same for the case where this
+# script is not the one that ends the session.
+gs_end_xwayland() {
+    [ -n "${SHELL_PID:-}" ] || return 0
+    _x=$(pgrep -P "$SHELL_PID" -x Xwayland) || return 0
+    kill $_x 2>/dev/null
+    _n=20
+    while [ "$_n" -gt 0 ] && pgrep -P "$SHELL_PID" -x Xwayland >/dev/null 2>&1; do
+        sleep 0.05; _n=$((_n - 1))
+    done
+}
+trap 'gs_end_xwayland; [ -n "$GS_BUS_PID" ] && kill "$GS_BUS_PID" 2>/dev/null' EXIT
 # ------------------------------------------------------------------------------
 
 # --- Audio ----------------------------------------------------------------------
