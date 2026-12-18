@@ -286,10 +286,15 @@ unset GS_GRD
 @LIBEXECDIR@/gnome-session-ctl --signal-init
 
 # --- XDG autostart (systemd-xdg-autostart-generator replacement) -------------
-# gnome-session 49+ no longer launches autostart entries itself.
+# gnome-session launches autostart entries itself, except the ones marked as
+# having a systemd unit (X-systemd-skip, X-GNOME-HiddenUnderSystemd): with
+# systemd those units start them. Here nothing else would, so this does, and
+# only those, or every other entry would start twice.
 gs_desktop_key() { sed -n '/^\[Desktop Entry\]/,/^\[/{s/^'"$2"'=//p}' "$1" | head -n1; }
 gs_autostart_ok() {
     local f="$1" v
+    [ "$(gs_desktop_key "$f" X-systemd-skip)" = "true" ] ||
+        [ "$(gs_desktop_key "$f" X-GNOME-HiddenUnderSystemd)" = "true" ] || return 1
     [ "$(gs_desktop_key "$f" Hidden)" = "true" ] && return 1
     [ "$(gs_desktop_key "$f" X-GNOME-Autostart-enabled)" = "false" ] && return 1
     v=$(gs_desktop_key "$f" OnlyShowIn)
