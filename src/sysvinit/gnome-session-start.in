@@ -154,10 +154,12 @@ trap 'gs_end_xwayland; [ -n "$GS_BUS_PID" ] && kill "$GS_BUS_PID" 2>/dev/null' E
 # --- Audio ----------------------------------------------------------------------
 # Prefer the user's service manager (dinit --user under turnstile or userspawn);
 # with none available, run PipeWire inside the session ourselves.
+# GDM's login screen account never gets a user dinit, so don't wait for one there:
+# that held up the login screen for 3 seconds at every boot.
 gs_user_dinit() { timeout 15 dinitctl --user "$@" >/dev/null 2>&1; }
 if command -v pipewire >/dev/null 2>&1 && [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then
     _mgr=0
-    if command -v dinitctl >/dev/null 2>&1 && pgrep -x 'userspawn|turnstiled' >/dev/null 2>&1; then
+    if [ "$SESSION_NAME" != gnome-login ] && command -v dinitctl >/dev/null 2>&1 && pgrep -x 'userspawn|turnstiled' >/dev/null 2>&1; then
         _tries=30
         while [ "$_tries" -gt 0 ]; do
             gs_user_dinit list && { _mgr=1; break; }
